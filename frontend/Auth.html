@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Budget — Sign in</title>
+  <link rel="shortcut icon" href="icon.png" type="image/x-icon">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0b0f1a; --surface: #111827; --surface2: #1a2235;
+      --border: #1e2d45; --accent: #3b82f6; --accent2: #60a5fa;
+      --green: #22c55e; --red: #ef4444;
+      --text: #f0f4ff; --muted: #6b7a99;
+      --font: 'Plus Jakarta Sans', system-ui, sans-serif;
+    }
+    body {
+      font-family: var(--font); background: var(--bg); color: var(--text);
+      min-height: 100vh; display: flex; align-items: center;
+      justify-content: center; padding: 20px; overflow: hidden;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(59,130,246,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(59,130,246,0.04) 1px, transparent 1px);
+      background-size: 40px 40px; pointer-events: none;
+    }
+    body::after {
+      content: ''; position: fixed; width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(59,130,246,0.07) 0%, transparent 70%);
+      top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none;
+    }
+
+    /* Server status banner */
+    #server-banner {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 99;
+      padding: 8px 20px; font-size: 12px; font-weight: 500;
+      text-align: center; display: none;
+      font-family: var(--font);
+    }
+    #server-banner.ok  { background: rgba(34,197,94,.15); color: #86efac; border-bottom: 1px solid rgba(34,197,94,.2); }
+    #server-banner.err { background: rgba(239,68,68,.15); color: #fca5a5; border-bottom: 1px solid rgba(239,68,68,.2); }
+
+    .card {
+      width: 100%; max-width: 420px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 20px; padding: 40px 36px;
+      position: relative; z-index: 1;
+      animation: fadeUp .4s ease both;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .logo { display: flex; align-items: center; gap: 10px; margin-bottom: 32px; }
+    .logo-icon {
+      width: 40px; height: 40px; background: var(--accent);
+      border-radius: 10px; display: flex; align-items: center;
+      justify-content: center; font-size: 18px;
+    }
+    .logo-text { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; }
+    .logo-text span { color: var(--accent2); }
+
+    .tabs {
+      display: grid; grid-template-columns: 1fr 1fr;
+      background: var(--surface2); border-radius: 10px;
+      padding: 4px; margin-bottom: 28px; gap: 4px;
+    }
+    .tab {
+      padding: 9px; border-radius: 7px; border: none;
+      background: transparent; color: var(--muted);
+      font-family: var(--font); font-size: 13.5px; font-weight: 500;
+      cursor: pointer; transition: all .2s;
+    }
+    .tab.active { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .form-section { display: none; }
+    .form-section.active { display: block; animation: fadeIn .25s ease; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+    .heading { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; margin-bottom: 6px; }
+    .sub { font-size: 13.5px; color: var(--muted); margin-bottom: 24px; }
+
+    .field { margin-bottom: 16px; }
+    .field label {
+      display: block; font-size: 12px; font-weight: 500; color: var(--muted);
+      margin-bottom: 6px; text-transform: uppercase; letter-spacing: .5px;
+    }
+    .field input {
+      width: 100%; padding: 12px 14px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 10px; color: var(--text); font-family: var(--font);
+      font-size: 14px; transition: border-color .2s; outline: none;
+    }
+    .field input:focus { border-color: var(--accent); background: #1d2b45; }
+    .field input::placeholder { color: #3a4a6b; }
+
+    .btn-submit {
+      width: 100%; padding: 13px;
+      background: var(--accent); color: #fff; border: none;
+      border-radius: 10px; font-family: var(--font); font-size: 14.5px;
+      font-weight: 600; cursor: pointer; margin-top: 8px;
+      transition: background .2s, transform .1s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-submit:hover:not(:disabled) { background: #2563eb; }
+    .btn-submit:active:not(:disabled) { transform: scale(0.98); }
+    .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .spinner {
+      width: 16px; height: 16px; border: 2px solid rgba(255,255,255,.3);
+      border-top-color: #fff; border-radius: 50%;
+      animation: spin .7s linear infinite; display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .msg {
+      margin-top: 14px; padding: 11px 14px; border-radius: 8px;
+      font-size: 13px; font-weight: 500; display: none;
+    }
+    .msg.error   { background: rgba(239,68,68,.12); color: #fca5a5; border: 1px solid rgba(239,68,68,.25); }
+    .msg.success { background: rgba(34,197,94,.12); color: #86efac; border: 1px solid rgba(34,197,94,.25); }
+
+    .footer-note { text-align: center; font-size: 12px; color: var(--muted); margin-top: 20px; }
+
+    /* Server offline indicator */
+    .offline-overlay {
+      position: absolute; inset: 0; background: rgba(11,15,26,.85);
+      border-radius: 20px; display: none; align-items: center;
+      justify-content: center; flex-direction: column; gap: 12px;
+      text-align: center; padding: 20px; z-index: 10;
+      backdrop-filter: blur(4px);
+    }
+    .offline-overlay.show { display: flex; }
+    .offline-icon { font-size: 36px; }
+    .offline-title { font-size: 15px; font-weight: 600; }
+    .offline-sub { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+    .retry-btn {
+      padding: 9px 20px; background: var(--accent); color: #fff;
+      border: none; border-radius: 8px; cursor: pointer; font-size: 13px;
+      font-family: var(--font); font-weight: 500; margin-top: 4px;
+    }
+    .retry-btn:hover { background: #2563eb; }
+  </style>
+</head>
+<body>
+
+<div id="server-banner"></div>
+
+<div class="card">
+
+  <!-- Server offline overlay -->
+  <div class="offline-overlay" id="offline-overlay">
+    <div class="offline-icon">🔌</div>
+    <div class="offline-title">Server unreachable</div>
+    <div class="offline-sub">
+      Make sure the backend is running:<br>
+      <code style="color:var(--accent2);font-size:11.5px">python3 app.py</code>
+      <br>then try again.
+    </div>
+    <button class="retry-btn" onclick="checkServer()">↻ Retry</button>
+  </div>
+
+  <div class="logo">
+    <div class="logo-icon">💰</div>
+    <div class="logo-text">Daily<span>Budget</span></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-login"    onclick="switchTab('login')">Sign in</button>
+    <button class="tab"        id="tab-register" onclick="switchTab('register')">Create account</button>
+  </div>
+
+  <!-- LOGIN -->
+  <div class="form-section active" id="form-login">
+    <div class="heading">Welcome back</div>
+    <div class="sub">Sign in to access your budget.</div>
+    <div class="field">
+      <label>Username</label>
+      <input type="text" id="login-user" placeholder="Your username" autocomplete="username">
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn-submit" id="btn-login" onclick="handleLogin()">
+      <div class="spinner" id="spin-login"></div>
+      <span id="lbl-login">Sign in →</span>
+    </button>
+    <div class="msg" id="login-msg"></div>
+  </div>
+
+  <!-- REGISTER -->
+  <div class="form-section" id="form-register">
+    <div class="heading">Create account</div>
+    <div class="sub">Your data is stored securely on the server.</div>
+    <div class="field">
+      <label>Username</label>
+      <input type="text" id="reg-user" placeholder="Choose a username" autocomplete="username">
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="reg-pass" placeholder="Min. 4 characters" autocomplete="new-password">
+    </div>
+    <div class="field">
+      <label>Confirm Password</label>
+      <input type="password" id="reg-pass2" placeholder="Repeat password" autocomplete="new-password">
+    </div>
+    <button class="btn-submit" id="btn-reg" onclick="handleRegister()">
+      <div class="spinner" id="spin-reg"></div>
+      <span id="lbl-reg">Create account →</span>
+    </button>
+    <div class="msg" id="reg-msg"></div>
+  </div>
+
+  <div class="footer-note">Your data lives on your own server. 🔒</div>
+</div>
+
+<script src="api.js"></script>
+<script>
+  // ── Check session ─────────────────────────────────────────────────────
+  (function() {
+    const s = BudgetAPI.getSession();
+    if (s) window.location.href = "index.html";
+  })();
+
+  // ── Server health check ───────────────────────────────────────────────
+  async function checkServer() {
+    const banner  = document.getElementById("server-banner");
+    const overlay = document.getElementById("offline-overlay");
+    try {
+      const data = await BudgetAPI.checkHealth();
+      if (data.success) {
+        overlay.classList.remove("show");
+        banner.className = "ok";
+        banner.textContent = "✓ Server connected";
+        banner.style.display = "block";
+        setTimeout(() => banner.style.display = "none", 2500);
+      } else { throw new Error(); }
+    } catch {
+      overlay.classList.add("show");
+      banner.className = "err";
+      banner.textContent = "⚠ Server offline — run: python3 app.py";
+      banner.style.display = "block";
+    }
+  }
+
+  checkServer();
+
+  // ── Tab switch ────────────────────────────────────────────────────────
+  function switchTab(tab) {
+    document.getElementById("tab-login").classList.toggle("active", tab === "login");
+    document.getElementById("tab-register").classList.toggle("active", tab === "register");
+    document.getElementById("form-login").classList.toggle("active", tab === "login");
+    document.getElementById("form-register").classList.toggle("active", tab === "register");
+  }
+
+  // ── Message display ───────────────────────────────────────────────────
+  function showMsg(id, text, type) {
+    const el = document.getElementById(id);
+    el.textContent = text;
+    el.className = "msg " + type;
+    el.style.display = "block";
+  }
+
+  // ── Loading state ─────────────────────────────────────────────────────
+  function setLoading(prefix, loading) {
+    const btn  = document.getElementById("btn-" + prefix);
+    const spin = document.getElementById("spin-" + prefix);
+    const lbl  = document.getElementById("lbl-" + prefix);
+    btn.disabled        = loading;
+    spin.style.display  = loading ? "block" : "none";
+    lbl.style.opacity   = loading ? "0.5" : "1";
+  }
+
+  // ── Login ─────────────────────────────────────────────────────────────
+  async function handleLogin() {
+    const username = document.getElementById("login-user").value.trim();
+    const password = document.getElementById("login-pass").value;
+    if (!username || !password) return showMsg("login-msg", "Please fill in all fields.", "error");
+
+    setLoading("login", true);
+    const result = await BudgetAPI.login(username, password);
+    setLoading("login", false);
+
+    if (result.success) {
+      showMsg("login-msg", "✓ Signed in! Redirecting…", "success");
+      setTimeout(() => window.location.href = "index.html", 600);
+    } else {
+      showMsg("login-msg", result.error || "Login failed.", "error");
+    }
+  }
+
+  // ── Register ──────────────────────────────────────────────────────────
+  async function handleRegister() {
+    const username  = document.getElementById("reg-user").value.trim();
+    const password  = document.getElementById("reg-pass").value;
+    const password2 = document.getElementById("reg-pass2").value;
+
+    if (!username || !password) return showMsg("reg-msg", "Please fill in all fields.", "error");
+    if (password !== password2) return showMsg("reg-msg", "Passwords do not match.", "error");
+
+    setLoading("reg", true);
+    const result = await BudgetAPI.register(username, password);
+    setLoading("reg", false);
+
+    if (result.success) {
+      showMsg("reg-msg", "✓ Account created! Redirecting…", "success");
+      setTimeout(() => window.location.href = "index.html", 600);
+    } else {
+      showMsg("reg-msg", result.error || "Registration failed.", "error");
+    }
+  }
+
+  // ── Enter key ─────────────────────────────────────────────────────────
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    if (document.getElementById("form-login").classList.contains("active")) handleLogin();
+    else handleRegister();
+  });
+</script>
+</body>
+</html>

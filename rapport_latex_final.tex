@@ -1,0 +1,179 @@
+\documentclass[12pt,a4paper]{report}
+
+% --- Paquets ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{graphicx}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{caption}
+
+% --- Configuration de la géométrie ---
+\geometry{hmargin=2.5cm,vmargin=2.5cm}
+
+% --- Configuration du code (Listings) ---
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstset{
+    backgroundcolor=\color{backcolour},   
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+% --- Informations du document ---
+\title{Rapport Technique : Architecture Backend et Communication HTTP\\ \large Application de Gestion de Budget}
+\author{Étudiant : [Votre Nom]}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\chapter{Introduction et Contexte}
+Ce projet consiste en le développement d'une application de gestion financière personnelle (BudgetApp) permettant de suivre ses dépenses et ses revenus. Ce rapport se concentre particulièrement sur les aspects techniques de la communication \textbf{HTTP} et l'implémentation de la logique \textbf{Backend} avec Node.js.
+
+\chapter{Architecture Globale (MVC)}
+L'application adopte une architecture \textbf{Modèle-Vue-Contrôleur} (MVC) pour séparer les responsabilités :
+\begin{itemize}
+    \item \textbf{Modèle} : Représenté par les schémas MySQL pour les tables \texttt{users} et \texttt{expenses}.
+    \item \textbf{Vue} : Interface utilisateur développée en HTML/CSS/JS communiquant via JSON.
+    \item \textbf{Contrôleur} : Logique métier Node.js traitant les requêtes et pilotant la base de données.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{rapport_images/dashboard.png}
+\caption{Interface utilisateur finale (Tableau de bord)}
+\label{fig:dashboard}
+\end{figure}
+
+\chapter{Réseaux \& Communication HTTP}
+
+\section{Analyse du Protocole HTTP}
+HTTP est le protocole de transfert de données utilisé par le web. Il repose sur une architecture client-serveur et un modèle de requête-réponse. Dans notre application, chaque interaction (connexion, ajout de dépense) déclenche un cycle HTTP complet.
+
+\section{Détail d'une Requête POST (Ajout de Dépense)}
+Lorsqu'un utilisateur ajoute une dépense, une requête de type \textbf{POST} est envoyée. Contrairement au GET, les données sont encapsulées dans le \textit{body} (corps) de la requête.
+
+\begin{lstlisting}[language=json, caption=Exemple de Payload JSON envoyé au serveur]
+{
+  "date": "2026-05-10",
+  "category": "Food",
+  "description": "Lunch with colleagues",
+  "amount": 25.50
+}
+\end{lstlisting}
+
+\section{Analyse des En-têtes (Headers)}
+Les en-têtes sont cruciaux pour la sécurité et le typage des données :
+\begin{itemize}
+    \item \texttt{Content-Type: application/json} : Informe le serveur que les données arrivent au format JSON.
+    \item \texttt{Authorization: Bearer <TOKEN>} : En-tête sécurisé contenant le JWT pour identifier l'utilisateur de manière stateless.
+\end{itemize}
+
+\section{Preuve de Communication (DevTools)}
+La capture ci-dessous montre les échanges réels entre le frontend et l'API, avec les codes de statut correspondants (200 OK pour les lectures, 201 Created pour les ajouts).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{rapport_images/network.png}
+\caption{Inspection des requêtes HTTP via les outils de développement Chrome}
+\label{fig:network}
+\end{figure}
+
+\chapter{Implémentation Backend}
+
+\section{Structure et Serveur Express}
+Le serveur Express simplifie énormément la gestion des routes comparé au module HTTP natif de Node.js. Il permet d'utiliser des \textbf{middlewares} pour traiter les données avant qu'elles n'atteignent les contrôleurs.
+
+\section{Contrôleur d'Authentification (Sécurité)}
+Nous utilisons \textbf{bcryptjs} pour le hachage des mots de passe. Lors de l'inscription, le mot de passe n'est jamais stocké en clair.
+
+\begin{lstlisting}[language=JavaScript, caption=Extrait de authController.js]
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+
+exports.register = async (req, res) => {
+    const { username, password } = req.body;
+    const [existing] = await db.execute('SELECT id FROM users WHERE username = ?', [username]);
+    if (existing.length > 0) return res.status(409).json({ error: 'Already exists' });
+
+    const hash = bcrypt.hashSync(password, 10);
+    const [result] = await db.execute(
+        'INSERT INTO users (username, password_hash) VALUES (?, ?)', 
+        [username, hash]
+    );
+    // Generation du token JWT
+    const token = jwt.sign({ userId: result.insertId }, process.env.JWT_SECRET);
+    res.status(201).json({ success: true, token });
+};
+\end{lstlisting}
+
+\section{Gestion des Dépenses (Logic métier)}
+Le contrôleur de dépenses utilise des requêtes SQL paramétrées pour éviter les injections SQL, une pratique de sécurité backend indispensable.
+
+\begin{lstlisting}[language=JavaScript, caption=Extrait de expenseController.js]
+exports.addExpense = async (req, res) => {
+    const { date, category, description, amount } = req.body;
+    try {
+        await db.execute(
+            'INSERT INTO expenses (user_id, date, category, description, amount) VALUES (?, ?, ?, ?, ?)',
+            [req.userId, date, category, description, amount]
+        );
+        res.status(201).json({ message: 'Depense ajoutee avec succes' });
+    } catch (err) {
+        res.status(500).json({ error: 'Erreur serveur lors de l insertion' });
+    }
+};
+\end{lstlisting}
+
+\section{Validation du Serveur (Logs)}
+Le démarrage du serveur confirme l'initialisation correcte de la base de données MySQL.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{rapport_images/terminal.png}
+\caption{Logs de démarrage du serveur et connexion DB}
+\label{fig:terminal}
+\end{figure}
+
+\chapter{Persistance des Données (MySQL)}
+La base de données est structurée pour assurer une intégrité référentielle entre les utilisateurs et leurs transactions.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{rapport_images/database.png}
+\caption{Modèle Relationnel de la Base de Données (MySQL)}
+\label{fig:db_schema}
+\end{figure}
+
+\chapter{Conclusion}
+Le développement de ce backend a permis de mettre en pratique les concepts de communication RESTful et de sécurité des données. La maîtrise du protocole HTTP combinée à la puissance d'Express.js offre une architecture robuste et extensible pour de futures améliorations.
+
+\end{document}
